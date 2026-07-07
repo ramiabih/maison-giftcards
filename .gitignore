@@ -2,3 +2,4 @@ node_modules/
 output/
 snowboard.csv
 *.zip
+.DS_Store
