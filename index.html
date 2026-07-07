@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maison du Ski — Gift Card Generator</title>
+<!-- CDN libs. pdf-lib UMD global: PDFLib. JSZip UMD global: JSZip. -->
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+<!-- Local UMD modules. assets.js sets window.LOGO_FULL_B64 / LOGO_MARK_B64. -->
+<script src="assets.js"></script>
+<script src="csvparse.js"></script>
+<script src="carddraw.js"></script>
+<style>
+  :root {
+    --blue: #24ABE2;
+    --blue-dark: #1b8ec0;
+    --gray: #58595B;
+    --line: #e3e6e8;
+    --bg-soft: #f6f8f9;
+    --err: #e14b4b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #222;
+    background: #fff;
+    font-size: 14px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  header img { height: 34px; width: auto; }
+  header h1 { font-size: 18px; font-weight: 600; margin: 0; color: var(--gray); }
+  .wrap { display: flex; gap: 28px; padding: 24px 28px; align-items: flex-start; }
+  .main { flex: 1 1 auto; min-width: 0; }
+  .side { flex: 0 0 320px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gray); margin: 0 0 10px; }
+
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--gray); font-weight: 600; }
+  td input {
+    width: 100%; border: 1px solid transparent; background: transparent;
+    padding: 6px 7px; font: inherit; border-radius: 5px;
+  }
+  td input:focus { outline: none; border-color: var(--blue); background: #fff; }
+  td input:hover { border-color: var(--line); }
+  tr.missing td.amount-cell input { background: #fdeeee; }
+  td.serial-cell { width: 130px; }
+  td.serial-cell input { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+  td.act { width: 1%; white-space: nowrap; }
+  .col-name { width: 24%; } .col-event { width: 26%; } .col-amount { width: 14%; } .col-until { width: 16%; }
+
+  button {
+    font: inherit; border: 1px solid var(--line); background: #fff; color: #222;
+    padding: 7px 13px; border-radius: 6px; cursor: pointer;
+  }
+  button:hover { border-color: var(--blue); color: var(--blue-dark); }
+  button.icon { padding: 4px 7px; line-height: 1; border-color: transparent; color: var(--gray); }
+  button.icon:hover { border-color: var(--line); color: var(--blue-dark); }
+  button.primary {
+    background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600;
+  }
+  button.primary:hover { background: var(--blue-dark); border-color: var(--blue-dark); color: #fff; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+  .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+  .status { color: var(--gray); font-size: 13px; }
+
+  details { margin-top: 22px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 14px; }
+  summary { cursor: pointer; color: var(--gray); font-weight: 600; padding: 8px 0; font-size: 13px; }
+  details .body { padding: 6px 0 14px; }
+  textarea {
+    width: 100%; min-height: 96px; font-family: ui-monospace, Menlo, Consolas, monospace;
+    font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical;
+  }
+  .row-inline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  a.link { color: var(--blue-dark); cursor: pointer; text-decoration: none; }
+  a.link:hover { text-decoration: underline; }
+
+  .side .card-box { border: 1px solid var(--line); border-radius: 10px; padding: 14px; background: var(--bg-soft); position: sticky; top: 20px; }
+  .side iframe { width: 100%; height: 210px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .side .hint { color: var(--gray); font-size: 12px; margin-top: 8px; }
+  .lib-warn { color: var(--err); padding: 12px 28px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <img id="logo" alt="Maison du Ski">
+  <h1>Gift Card Generator</h1>
+</header>
+
+<div id="libWarn" class="lib-warn" style="display:none">
+  Could not load pdf-lib / JSZip from CDN. Check your internet connection and reload.
+</div>
+
+<div class="wrap">
+  <div class="main">
+    <h2>Cards</h2>
+    <table id="tbl">
+      <thead>
+        <tr>
+          <th class="col-name">Name</th>
+          <th class="col-event">Organization / Event <span style="font-weight:400;text-transform:none">(optional)</span></th>
+          <th class="col-amount">Amount</th>
+          <th class="col-until">Valid until</th>
+          <th>Serial</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+
+    <div class="toolbar">
+      <button id="addRow">+ Add row</button>
+      <button id="exportCsv">Export table as CSV</button>
+    </div>
+
+    <div class="actions">
+      <button id="generate" class="primary">Generate PDFs</button>
+      <span id="status" class="status"></span>
+    </div>
+
+    <details id="importPanel">
+      <summary>Import CSV (secondary)</summary>
+      <div class="body">
+        <div class="row-inline">
+          <input type="file" id="csvFile" accept=".csv,text/csv">
+          <a class="link" id="tpl">Download CSV template</a>
+        </div>
+        <div>Or paste CSV below:</div>
+        <textarea id="csvPaste" placeholder="name,event,amount,deadline,uid&#10;Jane Doe,Club Race,150,31/12/2026,"></textarea>
+        <div class="row-inline" style="margin-top:8px">
+          <button id="importPaste">Import pasted CSV</button>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <div class="side">
+    <h2>Live preview</h2>
+    <div class="card-box">
+      <iframe id="preview" title="Card preview"></iframe>
+      <div class="hint">Front (page 1) and back (page 2) of the focused or first filled row.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var PDFLib = window.PDFLib, JSZip = window.JSZip;
+  var CardDraw = window.CardDraw, CsvParse = window.CsvParse;
+
+  if (!PDFLib || !JSZip || !CardDraw || !CsvParse) {
+    document.getElementById('libWarn').style.display = 'block';
+  }
+
+  // ---- assets: base64 -> Uint8Array ONCE ----
+  function b64ToBytes(b64) {
+    var bin = atob(b64);
+    var len = bin.length;
+    var out = new Uint8Array(len);
+    for (var i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  var ASSETS = {
+    fullLogoBytes: b64ToBytes(window.LOGO_FULL_B64),
+    markLogoBytes: b64ToBytes(window.LOGO_MARK_B64),
+  };
+  document.getElementById('logo').src = 'data:image/png;base64,' + window.LOGO_FULL_B64;
+
+  // ---- serial helpers ----
+  function usedSerials() {
+    var s = {};
+    document.querySelectorAll('.serial-cell input').forEach(function (i) {
+      var v = i.value.trim();
+      if (v) s[v] = true;
+    });
+    return s;
+  }
+  function newSerial() {
+    var used = usedSerials(), uid;
+    do { uid = String(Math.floor(10000 + Math.random() * 90000)); } while (used[uid]);
+    return uid;
+  }
+
+  // ---- table rows ----
+  var rowsEl = document.getElementById('rows');
+
+  function makeRow(data) {
+    data = data || {};
+    var tr = document.createElement('tr');
+
+    function cell(cls, field, ph) {
+      var td = document.createElement('td');
+      if (cls) td.className = cls;
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.dataset.field = field;
+      if (ph) inp.placeholder = ph;
+      inp.value = data[field] != null ? data[field] : '';
+      td.appendChild(inp);
+      return { td: td, inp: inp };
+    }
+
+    var name = cell('', 'name', 'Recipient name');
+    var event = cell('', 'event', 'Club / event');
+    var amount = cell('amount-cell', 'amount', 'e.g. 150');
+    var until = cell('', 'deadline', 'e.g. 31/12/2026');
+    var serial = cell('serial-cell', 'uid', 'auto');
+
+    // Auto-fill serial when name/amount typed and serial still empty.
+    function maybeSerial() {
+      if (!serial.inp.value.trim() && (name.inp.value.trim() || amount.inp.value.trim())) {
+        serial.inp.value = newSerial();
+      }
+    }
+    name.inp.addEventListener('input', maybeSerial);
+    amount.inp.addEventListener('input', maybeSerial);
+
+    // Regenerate serial button (small)
+    var regen = document.createElement('button');
+    regen.className = 'icon';
+    regen.title = 'Regenerate serial';
+    regen.textContent = '↻';
+    regen.addEventListener('click', function () { serial.inp.value = newSerial(); schedulePreview(); });
+    serial.td.appendChild(regen);
+
+    // Delete button
+    var del = document.createElement('button');
+    del.className = 'icon';
+    del.title = 'Delete row';
+    del.textContent = '✕';
+    del.addEventListener('click', function () {
+      tr.parentNode.removeChild(tr);
+      if (!rowsEl.children.length) addRow();
+      schedulePreview();
+    });
+    var actTd = document.createElement('td');
+    actTd.className = 'act';
+    actTd.appendChild(del);
+
+    tr.appendChild(name.td);
+    tr.appendChild(event.td);
+    tr.appendChild(amount.td);
+    tr.appendChild(until.td);
+    tr.appendChild(serial.td);
+    tr.appendChild(actTd);
+
+    // preview + focus tracking on every input
+    [name, event, amount, until, serial].forEach(function (c) {
+      c.inp.addEventListener('input', function () { validateRow(tr); schedulePreview(); });
+      c.inp.addEventListener('focus', function () { focusedRow = tr; schedulePreview(); });
+    });
+
+    rowsEl.appendChild(tr);
+    return tr;
+  }
+
+  function addRow(data) { return makeRow(data); }
+
+  function rowData(tr) {
+    var d = {};
+    tr.querySelectorAll('input').forEach(function (i) { d[i.dataset.field] = i.value.trim(); });
+    return d;
+  }
+  function rowFilled(d) { return !!(d.name || d.amount); }
+
+  function validateRow(tr) {
+    var d = rowData(tr);
+    if (rowFilled(d) && !d.amount) tr.classList.add('missing');
+    else tr.classList.remove('missing');
+  }
+
+  // ---- preview ----
+  var focusedRow = null;
+  var previewTimer = null;
+  var previewUrl = null;
+  var previewEl = document.getElementById('preview');
+
+  function pickPreviewRow() {
+    if (focusedRow && focusedRow.parentNode) {
+      var d = rowData(focusedRow);
+      if (rowFilled(d)) return d;
+    }
+    var trs = rowsEl.children;
+    for (var i = 0; i < trs.length; i++) {
+      var d2 = rowData(trs[i]);
+      if (rowFilled(d2)) return d2;
+    }
+    return null;
+  }
+
+  function schedulePreview() {
+    if (previewTimer) clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderPreview, 500);
+  }
+
+  async function renderPreview() {
+    if (!CardDraw || !PDFLib) return;
+    var d = pickPreviewRow();
+    if (!d) { previewEl.removeAttribute('src'); return; }
+    try {
+      var bytes = await CardDraw.makeCardPdf(d, ASSETS);
+      var blob = new Blob([bytes], { type: 'application/pdf' });
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(blob);
+      previewEl.src = previewUrl + '#toolbar=0&view=Fit';
+    } catch (e) { console.error('preview failed', e); }
+  }
+
+  // ---- CSV template + import ----
+  function download(filename, content, mime) {
+    var blob = content instanceof Blob ? content : new Blob([content], { type: mime || 'text/csv' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function toCsv(rowsArr) {
+    return rowsArr.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n';
+  }
+
+  document.getElementById('tpl').addEventListener('click', function () {
+    var csv = toCsv([
+      ['name', 'event', 'amount', 'deadline', 'uid'],
+      ['Jane Doe', 'Club Race 2026', '150', '31/12/2026', ''],
+    ]);
+    download('giftcard-template.csv', csv);
+  });
+
+  function importCsvText(text) {
+    if (!CsvParse) return;
+    var res = CsvParse.toCards(text);
+    if (res.warnings && res.warnings.length) console.warn(res.warnings.join(' '));
+    if (!res.cards.length) { setStatus('No rows found in CSV.'); return; }
+    res.cards.forEach(function (c) {
+      if (!c.uid) c.uid = newSerial();
+      addRow(c);
+    });
+    // validate freshly added rows
+    Array.prototype.slice.call(rowsEl.children).forEach(validateRow);
+    setStatus('Imported ' + res.cards.length + ' row' + (res.cards.length === 1 ? '' : 's') + '.');
+    schedulePreview();
+  }
+
+  document.getElementById('csvFile').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    var r = new FileReader();
+    r.onload = function () { importCsvText(String(r.result)); };
+    r.readAsText(f);
+    e.target.value = '';
+  });
+
+  document.getElementById('importPaste').addEventListener('click', function () {
+    var txt = document.getElementById('csvPaste').value;
+    if (txt.trim()) importCsvText(txt);
+  });
+
+  // ---- export table as CSV ----
+  document.getElementById('exportCsv').addEventListener('click', function () {
+    var out = [['name', 'event', 'amount', 'deadline', 'uid']];
+    Array.prototype.slice.call(rowsEl.children).forEach(function (tr) {
+      var d = rowData(tr);
+      if (rowFilled(d)) out.push([d.name, d.event, d.amount, d.deadline, d.uid]);
+    });
+    if (out.length === 1) { setStatus('Nothing to export.'); return; }
+    download('maison-du-ski-cards.csv', toCsv(out));
+  });
+
+  // ---- generate ----
+  function setStatus(msg) { document.getElementById('status').textContent = msg; }
+
+  function safeName(s) { return CardDraw.safeFilename(s || 'card'); }
+
+  document.getElementById('generate').addEventListener('click', async function () {
+    if (!CardDraw || !PDFLib || !JSZip) { setStatus('Libraries not loaded.'); return; }
+
+    var cards = [];
+    Array.prototype.slice.call(rowsEl.children).forEach(function (tr) {
+      var d = rowData(tr);
+      if (!rowFilled(d)) return;            // skip empty rows silently
+      if (!d.uid) { d.uid = newSerial(); tr.querySelector('.serial-cell input').value = d.uid; }
+      validateRow(tr);
+      cards.push(d);
+    });
+
+    if (!cards.length) { setStatus('No filled rows to generate.'); return; }
+    setStatus('Generating…');
+
+    try {
+      if (cards.length === 1) {
+        var bytes = await CardDraw.makeCardPdf(cards[0], ASSETS);
+        download('giftcard_' + safeName(cards[0].name) + '.pdf',
+          new Blob([bytes], { type: 'application/pdf' }), 'application/pdf');
+        setStatus('1 card generated.');
+        return;
+      }
+
+      var zip = new JSZip();
+      var used = {};
+      for (var i = 0; i < cards.length; i++) {
+        var pdf = await CardDraw.makeCardPdf(cards[i], ASSETS);
+        var base = safeName(cards[i].name || ('card_' + (i + 1)));
+        var file = base, n = 2;
+        while (used[file]) file = base + '_' + (n++);
+        used[file] = true;
+        zip.file('giftcard_' + file + '.pdf', pdf);
+      }
+      // manifest.csv
+      var man = [['uid', 'name', 'event', 'amount', 'deadline']];
+      cards.forEach(function (c) { man.push([c.uid, c.name, c.event, c.amount, c.deadline]); });
+      zip.file('manifest.csv', toCsv(man));
+
+      var blob = await zip.generateAsync({ type: 'blob' });
+      download('maison-du-ski-giftcards.zip', blob, 'application/zip');
+      setStatus(cards.length + ' cards generated.');
+    } catch (e) {
+      console.error(e);
+      setStatus('Error: ' + e.message);
+    }
+  });
+
+  // ---- wiring ----
+  document.getElementById('addRow').addEventListener('click', function () { addRow(); });
+
+  // start with 3 empty rows
+  addRow(); addRow(); addRow();
+})();
+</script>
+</body>
+</html>
