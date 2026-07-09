@@ -1,6 +1,6 @@
 # Maison du Ski — Gift Card Generator
 
-Generates print-ready gift cards for Maison du Ski. Each card is a 2-page PDF at CR80 size (85.6 x 54 mm): page 1 front (logo, recipient, amount, validity), page 2 back (mark logo + serial number).
+Generates print-ready gift cards for Maison du Ski. Each card is a 2-page PDF at CR80 size (85.6 x 54 mm): page 1 front (recipient, amount, validity, serial, logo), page 2 back (mark logo only, identical on every card).
 
 ## Web app (primary)
 
@@ -36,6 +36,6 @@ If no header is recognized, columns are assumed to be name, event, amount, deadl
 
 ## Serials & manifest
 
-Every card gets a unique 5-digit serial (10000–99999). If a `uid` is supplied in the CSV it is kept; otherwise one is assigned, unique within the batch. The serial prints on the card back as `N° 12345`.
+Every card gets a unique 5-digit serial (10000–99999). If a `uid` is supplied in the CSV it is kept; otherwise one is assigned, unique within the batch. The serial prints on the front bottom-left as `N° 12345`; the back carries no per-card data so it can be preprinted in bulk.
 
 `manifest.csv` (columns `uid,name,event,amount,deadline`) is written alongside the PDFs so issued serials can be tracked. Both the CLI and the web app (in the ZIP) produce it.

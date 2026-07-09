@@ -104,17 +104,21 @@
       cursor -= it.gapAfter;
     }
 
-    // ---------- BACK ----------
+    // Serial (bottom-left) and deadline (bottom-right), so the back stays
+    // identical across all cards.
+    const uid = (data.uid == null ? '' : String(data.uid)).trim();
+    if (uid) front.drawText('N° ' + uid, { x: 10, y: 8, size: 5.5, font: helv, color: GRAY });
+    const deadline = (data.deadline || '').trim();
+    if (deadline) {
+      const t = 'Valid until ' + deadline;
+      front.drawText(t, { x: W - 10 - helv.widthOfTextAtSize(t, 5.5), y: 8, size: 5.5, font: helv, color: GRAY });
+    }
+
+    // ---------- BACK ---------- (static: logo only, no per-card data)
     const back = doc.addPage([W, H]);
     const mw = 82;
     const mh = mw / MARK_AR;
-    back.drawImage(markLogo, { x: (W - mw) / 2, y: (H - mh) / 2 + 6, width: mw, height: mh });
-
-    // Deadline + serial, bottom center
-    const deadline = (data.deadline || '').trim();
-    if (deadline) drawCentered(back, 'Valid until ' + deadline, helv, 6, 19, GRAY);
-    const uid = (data.uid == null ? '' : String(data.uid)).trim();
-    if (uid) drawCentered(back, 'N° ' + uid, helv, 6, 10, GRAY);
+    back.drawImage(markLogo, { x: (W - mw) / 2, y: (H - mh) / 2, width: mw, height: mh });
 
     return doc.save();
   }
